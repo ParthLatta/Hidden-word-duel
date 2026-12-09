@@ -6,7 +6,9 @@ export enum ServerEvent {
   RevealTile = 'revealTile',
   RoundEnd = 'roundEnd',
   MatchEnd = 'matchEnd',
-  GuessRejected = 'guessRejected',
+  GuessResult = 'guessResult', // private ack to the submitting player only
+  LobbyJoined = 'lobbyJoined',
+  Error = 'error',
 }
 
 export enum ClientEvent {
