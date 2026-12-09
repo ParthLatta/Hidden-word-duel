@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  await app.listen(process.env.PORT ?? 3000);
+  // 3001 keeps port 3000 free for the Next.js frontend.
+  await app.listen(process.env.PORT ?? 3001);
 }
 bootstrap();
