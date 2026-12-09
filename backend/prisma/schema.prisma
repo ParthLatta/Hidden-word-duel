@@ -1,0 +1,74 @@
+// Prisma schema for Hidden Word Duel.
+// Mirrors the assignment's example schema (Player, Match, Round, Guess).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MatchStatus {
+  ongoing
+  completed
+}
+
+model Player {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  totalWins Int      @default(0)
+  createdAt DateTime @default(now())
+
+  matchesAsP1 Match[]  @relation("Player1")
+  matchesAsP2 Match[]  @relation("Player2")
+  roundsWon   Round[]
+  guesses     Guess[]
+}
+
+model Match {
+  id         String      @id @default(uuid())
+  player1Id  String
+  player2Id  String
+  score1     Int         @default(0)
+  score2     Int         @default(0)
+  status     MatchStatus @default(ongoing)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  player1 Player  @relation("Player1", fields: [player1Id], references: [id])
+  player2 Player  @relation("Player2", fields: [player2Id], references: [id])
+  rounds  Round[]
+}
+
+model Round {
+  id            String    @id @default(uuid())
+  matchId       String
+  word          String
+  revealedTiles Boolean[]
+  winnerId      String? // null = draw or nobody guessed
+  roundNumber   Int
+  createdAt     DateTime  @default(now())
+  endedAt       DateTime?
+
+  match   Match   @relation(fields: [matchId], references: [id])
+  winner  Player? @relation(fields: [winnerId], references: [id])
+  guesses Guess[]
+
+  @@index([matchId])
+}
+
+model Guess {
+  id        String   @id @default(uuid())
+  roundId   String
+  playerId  String
+  guess     String
+  isCorrect Boolean
+  timestamp DateTime @default(now())
+
+  round  Round  @relation(fields: [roundId], references: [id])
+  player Player @relation(fields: [playerId], references: [id])
+
+  @@index([roundId])
+}
