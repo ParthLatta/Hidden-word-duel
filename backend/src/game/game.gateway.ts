@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { Inject } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -10,6 +11,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { ClientEvent, ServerEvent } from '../common/events';
 import { LobbyPlayer, LobbyService } from '../lobby/lobby.service';
+import { MATCH_STORE, MatchStore } from '../persistence/match-store';
 import { WordsService } from '../words/words.service';
 import { GameEmitter, GameSession } from './game-session';
 
@@ -36,6 +38,7 @@ export class GameGateway implements OnGatewayDisconnect {
   constructor(
     private readonly lobby: LobbyService,
     private readonly words: WordsService,
+    @Inject(MATCH_STORE) private readonly store: MatchStore,
   ) {}
 
   @SubscribeMessage(ClientEvent.JoinLobby)
@@ -99,6 +102,8 @@ export class GameGateway implements OnGatewayDisconnect {
       emitter,
       this.words,
       () => this.cleanup(room, [p1.playerId, p2.playerId]),
+      undefined,
+      this.store,
     );
     this.sessionByPlayer.set(p1.playerId, session);
     this.sessionByPlayer.set(p2.playerId, session);

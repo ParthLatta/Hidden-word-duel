@@ -7,6 +7,7 @@ import {
   WIN_SCORE,
 } from '../common/constants';
 import { ServerEvent } from '../common/events';
+import { GuessRecord, MatchStore, NOOP_MATCH_STORE } from '../persistence/match-store';
 import { WordsService } from '../words/words.service';
 import { GuessResult, RoundEngine } from './round-engine';
 
@@ -52,6 +53,7 @@ export class GameSession {
   private engine: RoundEngine | null = null;
   private roundId = '';
   private roundNumber = 0;
+  private roundGuesses: GuessRecord[] = [];
   private tickOpen = false;
   private tickEndsAt = 0;
   private finished = false;
@@ -67,6 +69,7 @@ export class GameSession {
     private readonly words: WordsService,
     private readonly onFinished: () => void = () => undefined,
     private readonly config: GameConfig = DEFAULT_GAME_CONFIG,
+    private readonly store: MatchStore = NOOP_MATCH_STORE,
   ) {
     this.playerIds = [players[0].playerId, players[1].playerId];
     this.playerIds.forEach((id) => (this.scores[id] = 0));
@@ -77,6 +80,7 @@ export class GameSession {
   }
 
   start(): void {
+    this.persist(() => this.store.createMatch({ matchId: this.matchId, players: this.players }));
     this.startRound();
   }
 
@@ -96,6 +100,7 @@ export class GameSession {
     this.usedWords.push(word);
     this.engine = new RoundEngine(word, this.playerIds);
     this.roundId = randomUUID();
+    this.roundGuesses = [];
 
     // Only the length is sent: the word itself never leaves the server until roundEnd.
     this.emitter.broadcast(ServerEvent.StartRound, {
@@ -155,6 +160,17 @@ export class GameSession {
       revealedWord: engine.word,
       scores: { ...this.scores },
     });
+    this.persist(() =>
+      this.store.saveRound({
+        matchId: this.matchId,
+        roundId: this.roundId,
+        roundNumber: this.roundNumber,
+        word: engine.word,
+        revealedTiles: engine.revealedTiles.flatMap((revealed, i) => (revealed ? [i] : [])),
+        winnerId,
+        guesses: [...this.roundGuesses],
+      }),
+    );
 
     const reachedWinScore = Object.values(this.scores).some((s) => s >= this.config.winScore);
     if (reachedWinScore || this.roundNumber >= this.config.maxRounds) {
@@ -180,7 +196,19 @@ export class GameSession {
       finalScores: { ...this.scores },
       ...(reason ? { reason } : {}),
     });
+    this.persist(() =>
+      this.store.finishMatch({
+        matchId: this.matchId,
+        winnerId: winner === 'draw' ? null : winner,
+        scores: [this.scores[this.playerIds[0]], this.scores[this.playerIds[1]]],
+      }),
+    );
     this.onFinished();
+  }
+
+  /** Saving must never slow down or break a live match, so failures are swallowed here. */
+  private persist(write: () => Promise<void>): void {
+    write().catch(() => undefined);
   }
 
   // ---------------------------------------------------------------- input
@@ -198,6 +226,9 @@ export class GameSession {
     if (roundId !== this.roundId || Date.now() > this.tickEndsAt) return late;
 
     const result = this.engine.submitGuess(playerId, guessText, timestamp);
+    if (result.status === 'accepted') {
+      this.roundGuesses.push({ playerId, text: guessText, isCorrect: result.isCorrect, timestamp });
+    }
     this.emitter.toPlayer(playerId, ServerEvent.GuessResult, {
       roundId: this.roundId,
       status: result.status,
